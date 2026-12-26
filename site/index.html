@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Canada Cyber Watch</title><style>
+:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:auto;padding:20px}
+h1{border-left:8px solid #b3202a;padding-left:12px}li{margin:0 0 18px}a{color:inherit;font-weight:600}small{display:block;opacity:.75}
+</style></head><body><h1>Canada Cyber Watch</h1><p id="s">Loading…</p><ol id="l"></ol>
+<script>
+const day=d=>new Date(d).toLocaleDateString("en-CA",{month:"short",day:"numeric"});
+fetch("news.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+const old=(Date.now()-new Date(d.updated))/36e5>36;
+s.textContent="Updated "+new Date(d.updated).toLocaleString("en-CA")+(old?". This list is out of date.":"");
+for(const n of d.items){const li=document.createElement("li"),a=document.createElement("a"),m=document.createElement("small");
+a.href=n.url;a.textContent=n.title;a.rel="noopener";m.textContent=n.type+", "+n.source+", "+day(n.date);li.append(a,m);l.append(li)}
+}).catch(()=>s.textContent="News could not load. Try again later.");
+</script></body></html>
