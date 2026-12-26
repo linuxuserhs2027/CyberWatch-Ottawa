@@ -1,7 +1,7 @@
 name: Daily news
 on:
   schedule:
-    - cron: "17 11 * * *"   # about 6 a.m. Eastern in winter, 7 a.m. in summer
+    - cron: "17 * * * *"   # every hour, at 17 minutes past
   workflow_dispatch:
   push:
     branches: [main]
