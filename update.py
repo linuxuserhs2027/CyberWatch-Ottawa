@@ -3,8 +3,11 @@ import json, re, html, urllib.request, urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
+from zoneinfo import ZoneInfo
 
-QUERY = urllib.parse.quote('(cybersecurity OR cyberattack OR "data breach" OR ransomware) Canada when:7d')
+EASTERN = ZoneInfo("America/Toronto")
+
+QUERY = urllib.parse.quote('(cybersecurity OR cyberattack OR "data breach" OR ransomware) Canada when:2d')
 FEEDS = [
     ("Cyber Centre", "https://www.cyber.gc.ca/api/cccs/atom/v1/get?feed=alerts_advisories&lang=en"),
     ("News", f"https://news.google.com/rss/search?q={QUERY}&hl=en-CA&gl=CA&ceid=CA:en"),
@@ -43,7 +46,8 @@ def rank(items, now):
                 + 2 * (i["source"] == "Cyber Centre") - age)
     out, seen, official = [], [], 0
     for i in sorted(items, key=score, reverse=True):
-        if not timedelta(0) <= now - i["date"] <= timedelta(days=7):
+        age = (now.astimezone(EASTERN).date() - i["date"].astimezone(EASTERN).date()).days
+        if i["date"] > now or age not in (0, 1):   # today or yesterday only
             continue
         words = set(re.findall(r"[a-z0-9]{4,}", i["title"].lower()))
         if any(len(words & s) / max(1, len(words | s)) > 0.4 for s in seen):
@@ -60,19 +64,20 @@ def rank(items, now):
     return out
 
 def main():
-    items = []
+    items, working = [], 0
     for name, url in FEEDS:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 CanadaCyberWatch"})
             found = list(parse(urllib.request.urlopen(req, timeout=30).read(), name))
             print(name, len(found), "items")
             items += found
+            working += bool(found)
         except Exception as ex:
             print("FAILED", name, ex)
     now = datetime.now(timezone.utc)
     top = rank(items, now)
-    if not top:
-        raise SystemExit("No news found; keeping the current live site.")
+    if not working:
+        raise SystemExit("No feed could be read; keeping the current live site.")
     with open("site/news.json", "w", encoding="utf-8") as f:
         json.dump({"updated": now.isoformat(), "items": top}, f)
 
