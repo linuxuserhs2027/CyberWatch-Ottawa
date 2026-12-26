@@ -37,26 +37,37 @@ def parse(xml, name):
         if title and link.startswith("https://"):
             yield {"title": title.removesuffix(" - " + source), "url": link, "source": source, "date": when}
 
+TRUSTED = {"CBC", "CBC News", "Global News", "CTV News", "The Globe and Mail", "Financial Post", "Toronto Star", "Ottawa Citizen", "National Post", "BleepingComputer", "The Record", "Cyber Centre"}
+# Words too common to show that two headlines are about the same story
+COMMON = set("""canada canadian canadians ontario ottawa quebec alberta data breach breaches cyber cybersecurity cyberattack attack security
+customer customers client clients personal information company companies warns warning says said after over with from that this have
+could possible possibly exposed exposure affected affecting impacted names addresses account accounts number numbers class action
+lawsuit proposed filed files government federal province provinces internet online service services million thousands people hack
+hackers hacked stolen ransomware incident investigating vulnerability critical advisory alert update microsoft law group what
+report reports press news latest new""".split())
+
 def rank(items, now):
     def score(i):
         t = i["title"].lower()
         age = (now - i["date"]).total_seconds() / 86400
         return (3 * bool(re.search(r"canad|ontario|quebec|alberta|b\.c\.|nova scotia|manitoba", t))
                 + 3 * bool(re.search(r"breach|zero-day|critical|ransomware|actively exploited", t))
-                + 2 * (i["source"] == "Cyber Centre") - age)
+                + 2 * (i["source"] == "Cyber Centre") + 4 * (i["source"] in TRUSTED) - age)
     out, seen, official = [], [], 0
     for i in sorted(items, key=score, reverse=True):
         age = (now.astimezone(EASTERN).date() - i["date"].astimezone(EASTERN).date()).days
         if i["date"] > now or age not in (0, 1):   # today or yesterday only
             continue
-        words = set(re.findall(r"[a-z0-9]{4,}", i["title"].lower()))
-        if any(len(words & s) / max(1, len(words | s)) > 0.4 for s in seen):
+        words = set(re.findall(r"[a-z0-9]{4,}", i["title"].lower())) - COMMON
+        # official advisories are separate items; news sharing a distinctive word is one story
+        if i["source"] != "Cyber Centre" and any(words & s for s in seen):
             continue
         if i["source"] == "Cyber Centre":
             if official == 3:
                 continue
             official += 1
-        seen.append(words)
+        if i["source"] != "Cyber Centre":
+            seen.append(words)
         i["type"] = next((n for n, p in TYPES if re.search(p, i["title"], re.I)), "Other")
         out.append({**i, "date": i["date"].isoformat()})
         if len(out) == 10:
