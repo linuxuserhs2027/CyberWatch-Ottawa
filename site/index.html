@@ -1,23 +1,41 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Canada Cyber Watch</title><style>
-:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:auto;padding:20px}
-h1{border-left:8px solid #b3202a;padding-left:12px}li{margin:0 0 18px}a{color:inherit;font-weight:600}small{display:block;opacity:.75}
-</style></head><body><h1>Canada Cyber Watch</h1><p id="s">Loading…</p>
-<h2>Latest Cyber Centre advisories</h2><ul id="adv"></ul>
-<h2>Top news: today and yesterday</h2><ol id="l"></ol>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#17202e;--mute:#5d6572;--line:#e4e0d6;--red:#b3202a;--head:#14213d;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#11151d;--card:#1b212c;--ink:#ecebe6;--mute:#a3a9b5;--line:#2d3544;--red:#ff7d85;--head:#19233d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:1100px;margin:auto;padding:0 20px}header{background:var(--head);color:#fff;padding:22px 0 26px}
+.top{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:.9rem}h1{font:700 clamp(1.7rem,4vw,2.5rem)/1.2 Georgia,serif;margin:20px 0 14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:28px;align-items:start;}main.wrap{padding-top:24px;padding-bottom:40px}
+h2{font:700 1.25rem Georgia,serif;margin:28px 0 8px}h2:first-child{margin-top:0}
+ul{list-style:none;margin:0;padding:0}li{padding:14px 0;border-top:1px solid var(--line)}
+a{color:inherit;font-weight:600;text-decoration:none;overflow-wrap:anywhere}a:hover{color:var(--red);text-decoration:underline}
+small{display:block;color:var(--mute)}
+#l{counter-reset:n}#l li{counter-increment:n;position:relative;padding-left:40px}
+#l li::before{content:counter(n);position:absolute;left:0;top:12px;font:700 1.3rem Georgia,serif;color:var(--red)}
+aside{background:var(--card);border-radius:8px;padding:18px 20px;border:1px solid var(--line)}
+footer{color:var(--mute);font-size:.85rem;padding-bottom:30px}
+@media(max-width:800px){main{display:block}aside{margin-top:28px}}
+</style></head><body>
+<header><div class="wrap"><div class="top"><strong>Canada Cyber Watch</strong><span id="s">Loading…</span></div>
+<h1>Canadian cybersecurity news, alerts and exploited flaws</h1></div></header>
+<main class="wrap"><div>
+<h2>10 latest news: today and yesterday</h2><ul id="l"></ul>
+<h2>Last 5 alerts and advisories from Canada’s Cyber Centre</h2><ul id="adv"></ul></div>
+<aside><h2>Last 5 exploited flaws from CISA</h2><small>Flaws attackers are already using. If you use an affected product, update it.</small><ul id="kev"></ul></aside></main>
+<footer class="wrap">Collected automatically. Check the original source before acting.</footer>
 <script>
-const day=d=>new Date(d).toLocaleDateString("en-CA",{month:"short",day:"numeric"});
+const day=d=>new Date(d).toLocaleDateString("en-CA",{month:"short",day:"numeric",timeZone:"America/Toronto"});
+function row(list,title,url,info){const li=document.createElement("li"),a=document.createElement("a"),m=document.createElement("small");
+a.href=url;a.textContent=title;a.rel="noopener";m.textContent=info;li.append(a,m);list.append(li)}
 fetch("news.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
-const old=(Date.now()-new Date(d.updated))/36e5>3;
-const et=t=>new Date(t).toLocaleDateString("en-CA",{timeZone:"America/Toronto"});
-const keep=[et(Date.now()),et(Date.now()-864e5)];
-const items=d.items.filter(n=>keep.includes(et(n.date)));
-s.textContent="Updated "+new Date(d.updated).toLocaleString("en-CA")+(old?". This list is out of date.":"");
-if(!items.length)s.textContent+=" No news from today or yesterday yet.";
-const row=(n,list,info)=>{const li=document.createElement("li"),a=document.createElement("a"),m=document.createElement("small");
-a.href=n.url;a.textContent=n.title;a.rel="noopener";m.textContent=info;li.append(a,m);list.append(li)};
-for(const n of d.advisories||[])row(n,adv,day(n.date));
-if(!(d.advisories||[]).length)adv.textContent="Advisories could not load. See cyber.gc.ca.";
-for(const n of items)row(n,l,n.type+", "+n.source+", "+day(n.date));
+s.textContent="Updated "+new Date(d.updated).toLocaleString("en-CA",{timeZone:"America/Toronto",dateStyle:"medium",timeStyle:"short"})+" ET"+((Date.now()-new Date(d.updated))/36e5>3?". This page is out of date.":"");
+const et=x=>new Date(x).toLocaleDateString("en-CA",{timeZone:"America/Toronto"}),keep=[et(Date.now()),et(Date.now()-864e5)];
+const news=d.items.filter(n=>keep.includes(et(n.date)));
+for(const n of news)row(l,n.title,n.url,n.source+", "+day(n.date));
+if(!news.length)l.textContent="No news from today or yesterday yet.";
+for(const n of d.advisories||[])row(adv,n.title,n.url,day(n.date));
+if(!(d.advisories||[]).length)adv.textContent="Alerts and advisories could not load. See cyber.gc.ca.";
+for(const n of d.flaws||[]){const[id,...name]=n.title.split(": ");row(kev,name.join(": ")||id,n.url,id+", added "+day(n.date+"T12:00:00Z"))}
+if(!(d.flaws||[]).length)kev.textContent="The list could not load. See cisa.gov.";
 }).catch(()=>s.textContent="News could not load. Try again later.");
 </script></body></html>
