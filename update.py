@@ -1,7 +1,7 @@
-"""Build site/news.json with the top 10 Canadian cybersecurity items. Standard library only."""
+"""Build site/news.json with the 10 latest news stories, 5 Cyber Centre items and 5 CISA flaws. Standard library only."""
 import json, re, html, urllib.request, urllib.parse
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
 
@@ -12,11 +12,6 @@ FEEDS = [
     ("Cyber Centre", "https://www.cyber.gc.ca/api/cccs/atom/v1/get?feed=alerts_advisories&lang=en"),
     ("News", f"https://news.google.com/rss/search?q={QUERY}&hl=en-CA&gl=CA&ceid=CA:en"),
 ]
-TYPES = [("Breach", r"breach|hack|ransomware|stolen|attack|leak"),
-         ("Vulnerability", r"vulnerab|zero-day|flaw|exploit|patch|advisory|cve-"),
-         ("Scam", r"scam|phishing|fraud"),
-         ("Policy", r"bill|law|government|action plan|regulat|privacy commissioner")]
-
 def parse(xml, name):
     for e in ET.fromstring(xml).iter():
         if e.tag.split('}')[-1] not in ("item", "entry"):
@@ -46,59 +41,57 @@ lawsuit proposed filed files government federal province provinces internet onli
 hackers hacked stolen ransomware incident investigating vulnerability critical advisory alert update microsoft law group what
 report reports press news latest new""".split())
 
-def rank(items, now):
-    def score(i):
-        t = i["title"].lower()
-        age = (now - i["date"]).total_seconds() / 86400
-        return (3 * bool(re.search(r"canad|ontario|quebec|alberta|b\.c\.|nova scotia|manitoba", t))
-                + 3 * bool(re.search(r"breach|zero-day|critical|ransomware|actively exploited", t))
-                + 2 * (i["source"] == "Cyber Centre") + 4 * (i["source"] in TRUSTED) - age)
-    out, seen, official = [], [], 0
-    for i in sorted(items, key=score, reverse=True):
-        age = (now.astimezone(EASTERN).date() - i["date"].astimezone(EASTERN).date()).days
-        if i["date"] > now or age not in (0, 1):   # today or yesterday only
-            continue
+def latest_news(items, now):
+    """The 10 newest stories from today and yesterday, one per story, preferring established outlets."""
+    today = now.astimezone(EASTERN).date()
+    fresh = [i for i in items if i["date"] <= now and (today - i["date"].astimezone(EASTERN).date()).days in (0, 1)]
+    unique, seen = [], []
+    for i in sorted(fresh, key=lambda i: (i["source"] in TRUSTED, i["date"]), reverse=True):
         words = set(re.findall(r"[a-z0-9]{4,}", i["title"].lower())) - COMMON
-        # official advisories are separate items; news sharing a distinctive word is one story
-        if i["source"] != "Cyber Centre" and any(words & s for s in seen):
+        if any(words & s for s in seen):
             continue
-        if i["source"] == "Cyber Centre":
-            if official == 3:
-                continue
-            official += 1
-        if i["source"] != "Cyber Centre":
-            seen.append(words)
-        i["type"] = next((n for n, p in TYPES if re.search(p, i["title"], re.I)), "Other")
-        out.append({**i, "date": i["date"].isoformat()})
-        if len(out) == 10:
-            break
-    return out
+        seen.append(words)
+        unique.append(i)
+    return sorted(unique, key=lambda i: i["date"], reverse=True)[:10]
 
 def latest_advisories(items, now):
-    """The two newest Cyber Centre items, however old they are."""
+    """The five newest Cyber Centre items, however old they are."""
     official = [i for i in items if i["source"] == "Cyber Centre" and i["date"] <= now]
-    return sorted(official, key=lambda i: i["date"], reverse=True)[:2]
+    return sorted(official, key=lambda i: i["date"], reverse=True)[:5]
+
+KEV = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+
+def exploited(raw):
+    """The five flaws most recently added to CISA's Known Exploited Vulnerabilities catalogue."""
+    rows = sorted(json.loads(raw)["vulnerabilities"], key=lambda v: v["dateAdded"], reverse=True)[:5]
+    return [{"title": f'{v["cveID"]}: {v["vulnerabilityName"]}', "date": v["dateAdded"],
+             "url": "https://nvd.nist.gov/vuln/detail/" + urllib.parse.quote(v["cveID"])} for v in rows]
+
+def download(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 CanadaCyberWatch"})
+    return urllib.request.urlopen(req, timeout=30).read()
 
 def main():
-    items, working = [], 0
+    lists = {}
     for name, url in FEEDS:
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 CanadaCyberWatch"})
-            found = list(parse(urllib.request.urlopen(req, timeout=30).read(), name))
-            print(name, len(found), "items")
-            items += found
-            working += bool(found)
+            lists[name] = list(parse(download(url), name))
+            print(name, len(lists[name]), "items")
         except Exception as ex:
             print("FAILED", name, ex)
+    if not all(lists.get(name) for name, _ in FEEDS):
+        raise SystemExit("A feed could not be read; keeping the current live site.")
     now = datetime.now(timezone.utc)
-    newest = latest_advisories(items, now)
-    shown = {i["url"] for i in newest}
-    top = rank([i for i in items if i["url"] not in shown], now)
-    advisories = [{**i, "date": i["date"].isoformat()} for i in newest]
-    if not working:
-        raise SystemExit("No feed could be read; keeping the current live site.")
+    flaws = []
+    try:
+        flaws = exploited(download(KEV))
+        print("CISA", len(flaws), "items")
+    except Exception as ex:
+        print("FAILED CISA", ex)
+    out = lambda items: [{**i, "date": i["date"].isoformat()} for i in items]
     with open("site/news.json", "w", encoding="utf-8") as f:
-        json.dump({"updated": now.isoformat(), "items": top, "advisories": advisories}, f)
+        json.dump({"updated": now.isoformat(), "items": out(latest_news(lists["News"], now)),
+                   "advisories": out(latest_advisories(lists["Cyber Centre"], now)), "flaws": flaws}, f)
 
 if __name__ == "__main__":
     main()
