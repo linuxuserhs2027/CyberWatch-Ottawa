@@ -2,7 +2,9 @@
 <title>Canada Cyber Watch</title><style>
 :root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:auto;padding:20px}
 h1{border-left:8px solid #b3202a;padding-left:12px}li{margin:0 0 18px}a{color:inherit;font-weight:600}small{display:block;opacity:.75}
-</style></head><body><h1>Canada Cyber Watch</h1><p id="s">Loading…</p><ol id="l"></ol>
+</style></head><body><h1>Canada Cyber Watch</h1><p id="s">Loading…</p>
+<h2>Latest Cyber Centre advisories</h2><ul id="adv"></ul>
+<h2>Top news: today and yesterday</h2><ol id="l"></ol>
 <script>
 const day=d=>new Date(d).toLocaleDateString("en-CA",{month:"short",day:"numeric"});
 fetch("news.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
@@ -12,7 +14,10 @@ const keep=[et(Date.now()),et(Date.now()-864e5)];
 const items=d.items.filter(n=>keep.includes(et(n.date)));
 s.textContent="Updated "+new Date(d.updated).toLocaleString("en-CA")+(old?". This list is out of date.":"");
 if(!items.length)s.textContent+=" No news from today or yesterday yet.";
-for(const n of items){const li=document.createElement("li"),a=document.createElement("a"),m=document.createElement("small");
-a.href=n.url;a.textContent=n.title;a.rel="noopener";m.textContent=n.type+", "+n.source+", "+day(n.date);li.append(a,m);l.append(li)}
+const row=(n,list,info)=>{const li=document.createElement("li"),a=document.createElement("a"),m=document.createElement("small");
+a.href=n.url;a.textContent=n.title;a.rel="noopener";m.textContent=info;li.append(a,m);list.append(li)};
+for(const n of d.advisories||[])row(n,adv,day(n.date));
+if(!(d.advisories||[]).length)adv.textContent="Advisories could not load. See cyber.gc.ca.";
+for(const n of items)row(n,l,n.type+", "+n.source+", "+day(n.date));
 }).catch(()=>s.textContent="News could not load. Try again later.");
 </script></body></html>
