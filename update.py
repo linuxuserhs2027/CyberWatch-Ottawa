@@ -74,6 +74,11 @@ def rank(items, now):
             break
     return out
 
+def latest_advisories(items, now):
+    """The two newest Cyber Centre items, however old they are."""
+    official = [i for i in items if i["source"] == "Cyber Centre" and i["date"] <= now]
+    return sorted(official, key=lambda i: i["date"], reverse=True)[:2]
+
 def main():
     items, working = [], 0
     for name, url in FEEDS:
@@ -86,11 +91,14 @@ def main():
         except Exception as ex:
             print("FAILED", name, ex)
     now = datetime.now(timezone.utc)
-    top = rank(items, now)
+    newest = latest_advisories(items, now)
+    shown = {i["url"] for i in newest}
+    top = rank([i for i in items if i["url"] not in shown], now)
+    advisories = [{**i, "date": i["date"].isoformat()} for i in newest]
     if not working:
         raise SystemExit("No feed could be read; keeping the current live site.")
     with open("site/news.json", "w", encoding="utf-8") as f:
-        json.dump({"updated": now.isoformat(), "items": top}, f)
+        json.dump({"updated": now.isoformat(), "items": top, "advisories": advisories}, f)
 
 if __name__ == "__main__":
     main()
